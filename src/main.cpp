@@ -1,80 +1,30 @@
 #include <Arduino.h>
 
-#define LED_1_PIN 15
-#define LED_2_PIN 16
-#define BUTTON_PIN 17
-#define DEFAULT_BUTTON_PIN 0
+#define BUTTON_IN 16  // Кнопка підключена до GPIO 16
 
-uint8_t modeIndex = 0;
+volatile uint32_t button_counter = 0;  // volatile обов'язковий для змінних, які змінюються всередині ISR
 
-unsigned long firstModePreviousMillis = 0;
-const unsigned long firstModeInterval = 200;
-bool firstModeLedState = false;
+uint32_t last_count = 0; // Змінна для відслідковування змін у головному циклі
 
-unsigned long secondModePreviousMillis = 0;
-const unsigned long secondModeInterval = 1000;
-bool secondModeLedState = false;
-
-void setup()
-{
-  Serial.begin(115200);
-  delay(1000);
-
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(DEFAULT_BUTTON_PIN, INPUT_PULLUP);
-  pinMode(LED_1_PIN, OUTPUT);
-  pinMode(LED_2_PIN, OUTPUT);
+// Швидка функція обробки переривань (ISR), яка розміщується в оперативній пам'яті (IRAM)
+void IRAM_ATTR button_isr() {
+  button_counter++;
 }
 
-void loop()
-{
-  bool buttonState = digitalRead(BUTTON_PIN);
-  bool zeroButtonState = digitalRead(DEFAULT_BUTTON_PIN);
+void setup() {
+  pinMode(BUTTON_IN, INPUT_PULLUP);
+  Serial.begin(115200);
 
-  if (buttonState == LOW)
-  {
-    Serial.println(buttonState);
+  // Прив'язка переривання. FALLING означає спрацьовування при натисканні (перехід з 1 в 0)
+  attachInterrupt(digitalPinToInterrupt(BUTTON_IN), button_isr, FALLING);
+}
+
+void loop() {
+  if (button_counter != last_count) {
+    last_count = button_counter;
+    Serial.print("Button Pressed! Count: ");
+    Serial.println(last_count);
   }
 
-  if (zeroButtonState == LOW)
-  {
-    Serial.println(zeroButtonState);
-  }
-  if (buttonState == LOW)
-  {
-    modeIndex = 0;
-  }
-
-  if (zeroButtonState == LOW)
-  {
-    modeIndex = 1;
-  }
-
-  unsigned long currentMillis = millis();
-
-  if (modeIndex == 0)
-  {
-    if (currentMillis - firstModePreviousMillis >= firstModeInterval)
-    {
-      firstModePreviousMillis = currentMillis;
-      firstModeLedState = !firstModeLedState;
-
-      digitalWrite(LED_1_PIN, firstModeLedState ? HIGH : LOW);
-      digitalWrite(LED_2_PIN, firstModeLedState ? HIGH : LOW);
-    }
-  }
-
-  if (modeIndex == 1)
-  {
-    if (currentMillis - secondModePreviousMillis >= secondModeInterval)
-    {
-      secondModePreviousMillis = currentMillis;
-
-      secondModeLedState = !secondModeLedState;
-
-      digitalWrite(LED_1_PIN, secondModeLedState ? HIGH : LOW);
-      digitalWrite(LED_2_PIN, secondModeLedState ? LOW : HIGH);
-    }
-  }
-  delay(50);
-};
+  delay(10);
+}
