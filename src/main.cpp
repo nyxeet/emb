@@ -5,6 +5,9 @@
 #define VREF 3100
 #define ADC_RESOLUTION 4095
 
+#define UPPER_INTERVAL 1400
+#define LOWER_INTERVAL 1200
+
 unsigned long previousMillis = 0;
 unsigned long adcIntervalMs = 2000;
 
@@ -55,12 +58,12 @@ void loop()
 
     Serial.printf("ADC value %d, Millivolts %d , Millivolts %d, Relative Error %.1f%%\n", adcRawData, calcVoltageMv, calibVoltageMv, relErrorPercent);
 
-    if (!rellayState && calcVoltageMv > 1400)
+    if (!rellayState && calcVoltageMv > UPPER_INTERVAL)
     {
       rellayState = true;
       digitalWrite(RELLAY_PIN, HIGH);
     }
-    else if (rellayState && calcVoltageMv < 1400)
+    else if (rellayState && calcVoltageMv < LOWER_INTERVAL)
     {
       rellayState = false;
       digitalWrite(RELLAY_PIN, LOW);
