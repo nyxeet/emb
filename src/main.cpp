@@ -8,6 +8,8 @@
 unsigned long previousMillis = 0;
 unsigned long adcIntervalMs = 2000;
 
+bool rellayState = false;
+
 int RawToMillivolts(int adcRawData)
 {
   return ((long)adcRawData * VREF) / ADC_RESOLUTION;
@@ -53,12 +55,14 @@ void loop()
 
     Serial.printf("ADC value %d, Millivolts %d , Millivolts %d, Relative Error %.1f%%\n", adcRawData, calcVoltageMv, calibVoltageMv, relErrorPercent);
 
-    if (calcVoltageMv > 1400)
+    if (!rellayState && calcVoltageMv > 1400)
     {
+      rellayState = true;
       digitalWrite(RELLAY_PIN, HIGH);
     }
-    else
+    else if (rellayState && calcVoltageMv < 1400)
     {
+      rellayState = false;
       digitalWrite(RELLAY_PIN, LOW);
     }
   }
