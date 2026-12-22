@@ -2,63 +2,60 @@
 
 class Config {
 public:
-  static constexpr uint8_t IN_RELLAY_PIN = 16;
-  static constexpr uint8_t READ_RELLAY_NO_PIN = 17;
-  static constexpr uint32_t DEBOUNCE_DELAY_US = 5000;
+  static constexpr uint8_t ADC_POT_PIN = 16;
+  static constexpr uint32_t PWM_PERIOD_TIME = 10000; // 10 micros
+  static constexpr uint8_t MOTOR_PIN = 17;
 };
 
-volatile uint32_t relayStartedTime = 0;
-volatile uint32_t relayResultTime = 0;
-volatile bool measurementFinished = false;
-volatile uint32_t lastInterruptTime = 0;
-volatile uint8_t measurementAmount = 0;
-
-void IRAM_ATTR relay_contact_isr() {
-  uint32_t timeNow = micros();
-
-  if (timeNow - lastInterruptTime < Config::DEBOUNCE_DELAY_US) {
-    return;
-  }
-
-  lastInterruptTime = timeNow;
-
-  if (digitalRead(Config::READ_RELLAY_NO_PIN) == LOW) {
-    uint32_t relayOpenedTime = micros();
-
-    relayResultTime = relayOpenedTime - relayStartedTime;
-    measurementFinished = true;
-  }
-}
-
+uint32_t lastSwitchTime = 0;
+bool pinState = LOW;
 void setup() {
   Serial.begin(115200);
 
-  pinMode(Config::IN_RELLAY_PIN, OUTPUT);
-  pinMode(Config::READ_RELLAY_NO_PIN, INPUT_PULLUP);
+  pinMode(Config::ADC_POT_PIN, INPUT);
+  pinMode(Config::MOTOR_PIN, OUTPUT);
 
-  digitalWrite(Config::IN_RELLAY_PIN, LOW);
+  analogReadResolution(12);
 
-  attachInterrupt(digitalPinToInterrupt(Config::READ_RELLAY_NO_PIN), relay_contact_isr, CHANGE);
+  analogSetAttenuation(ADC_11db);
 }
 
 void loop() {
-  if (measurementAmount >= 10) {
+  uint32_t potValue = analogRead(Config::ADC_POT_PIN);
+  uint32_t highTime = map(potValue, 0, 4095, 0, Config::PWM_PERIOD_TIME);
+  uint32_t lowTime = Config::PWM_PERIOD_TIME - highTime;
+
+  uint32_t currentTime = micros();
+
+  if (highTime == 0) {
+    if (pinState != LOW) {
+      pinState = LOW;
+      digitalWrite(Config::MOTOR_PIN, LOW);
+      lastSwitchTime = currentTime;
+    }
     return;
   }
 
-  if (relayStartedTime == 0 && !measurementFinished) {
-    relayStartedTime = micros();
-    digitalWrite(Config::IN_RELLAY_PIN, HIGH);
+  if (highTime >= Config::PWM_PERIOD_TIME) {
+    if (pinState != HIGH) {
+      pinState = HIGH;
+      digitalWrite(Config::MOTOR_PIN, HIGH);
+      lastSwitchTime = currentTime;
+    }
+    return;
   }
 
-  if (measurementFinished) {
-    Serial.print("Relay activation time: ");
-    Serial.print(relayResultTime);
-    Serial.println(" us");
+  if (pinState == LOW && currentTime - lastSwitchTime >= lowTime) {
+    pinState = HIGH;
+    digitalWrite(Config::MOTOR_PIN, HIGH);
+    lastSwitchTime = currentTime;
+    return;
+  };
 
-    digitalWrite(Config::IN_RELLAY_PIN, LOW);
-    measurementFinished = false;
-    relayStartedTime = 0;
-    measurementAmount += 1;
+  if (pinState == HIGH && currentTime - lastSwitchTime >= highTime) {
+    pinState = LOW;
+    digitalWrite(Config::MOTOR_PIN, LOW);
+    lastSwitchTime = currentTime;
+    return;
   }
 }
