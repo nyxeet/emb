@@ -1,80 +1,47 @@
 #include <Arduino.h>
 
-#define LED_1_PIN 15
-#define LED_2_PIN 16
-#define BUTTON_PIN 17
-#define DEFAULT_BUTTON_PIN 0
+class Config {
+public:
+  static constexpr uint8_t IN_RELLAY_PIN = 16;
+  static constexpr uint8_t READ_RELLAY_NO_PIN = 17;
+};
 
-uint8_t modeIndex = 0;
+volatile uint32_t relayStartedTime = 0;
+volatile uint32_t relayResultTime = 0;
+volatile bool measurementFinished = false;
 
-unsigned long firstModePreviousMillis = 0;
-const unsigned long firstModeInterval = 200;
-bool firstModeLedState = false;
+void IRAM_ATTR relay_contact_isr() {
+  if (digitalRead(Config::READ_RELLAY_NO_PIN) == LOW) {
+    uint32_t relayOpenedTime = micros();
 
-unsigned long secondModePreviousMillis = 0;
-const unsigned long secondModeInterval = 1000;
-bool secondModeLedState = false;
-
-void setup()
-{
-  Serial.begin(115200);
-  delay(1000);
-
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(DEFAULT_BUTTON_PIN, INPUT_PULLUP);
-  pinMode(LED_1_PIN, OUTPUT);
-  pinMode(LED_2_PIN, OUTPUT);
+    relayResultTime = relayOpenedTime - relayStartedTime;
+    measurementFinished = true;
+  }
 }
 
-void loop()
-{
-  bool buttonState = digitalRead(BUTTON_PIN);
-  bool zeroButtonState = digitalRead(DEFAULT_BUTTON_PIN);
+void setup() {
+  Serial.begin(115200);
 
-  if (buttonState == LOW)
-  {
-    Serial.println(buttonState);
+  pinMode(Config::IN_RELLAY_PIN, OUTPUT);
+  pinMode(Config::READ_RELLAY_NO_PIN, INPUT_PULLUP);
+
+  digitalWrite(Config::IN_RELLAY_PIN, LOW);
+
+  attachInterrupt(digitalPinToInterrupt(Config::READ_RELLAY_NO_PIN), relay_contact_isr, CHANGE);
+}
+
+void loop() {
+  if (relayStartedTime == 0 && !measurementFinished) {
+    relayStartedTime = micros();
+    digitalWrite(Config::IN_RELLAY_PIN, HIGH);
   }
 
-  if (zeroButtonState == LOW)
-  {
-    Serial.println(zeroButtonState);
+  if (measurementFinished) {
+    Serial.print("Relay activation time: ");
+    Serial.print(relayResultTime);
+    Serial.println(" us");
+
+    measurementFinished = false;
+    relayStartedTime = 0;
   }
-  if (buttonState == LOW)
-  {
-    modeIndex = 0;
-  }
-
-  if (zeroButtonState == LOW)
-  {
-    modeIndex = 1;
-  }
-
-  unsigned long currentMillis = millis();
-
-  if (modeIndex == 0)
-  {
-    if (currentMillis - firstModePreviousMillis >= firstModeInterval)
-    {
-      firstModePreviousMillis = currentMillis;
-      firstModeLedState = !firstModeLedState;
-
-      digitalWrite(LED_1_PIN, firstModeLedState ? HIGH : LOW);
-      digitalWrite(LED_2_PIN, firstModeLedState ? HIGH : LOW);
-    }
-  }
-
-  if (modeIndex == 1)
-  {
-    if (currentMillis - secondModePreviousMillis >= secondModeInterval)
-    {
-      secondModePreviousMillis = currentMillis;
-
-      secondModeLedState = !secondModeLedState;
-
-      digitalWrite(LED_1_PIN, secondModeLedState ? HIGH : LOW);
-      digitalWrite(LED_2_PIN, secondModeLedState ? LOW : HIGH);
-    }
-  }
-  delay(50);
-};
+}
