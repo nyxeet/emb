@@ -1,80 +1,82 @@
 #include <Arduino.h>
 
-#define LED_1_PIN 15
-#define LED_2_PIN 16
-#define BUTTON_PIN 17
-#define DEFAULT_BUTTON_PIN 0
+class Config
+{
+public:
+  static constexpr uint8_t FIRST_LED_PIN = 18;
+  static constexpr uint8_t SECOND_LED_PIN = 17;
+  static constexpr uint8_t THIRD_LED_PIN = 16;
+  static constexpr uint8_t FOURTH_LED_PIN = 15;
+  static constexpr uint32_t FIRST_LED_INTERVAL_MS = 200;
+  static constexpr uint32_t SECOND_LED_INTERVAL_MS = 500;
+  static constexpr uint32_t THIRD_LED_INTERVAL_MS = 1000;
+  static constexpr uint32_t FOURTH_LED_INTERVAL_MS = 1000;
+};
 
-uint8_t modeIndex = 0;
+enum class LedState
+{
+  Off,
+  On
+};
 
-unsigned long firstModePreviousMillis = 0;
-const unsigned long firstModeInterval = 200;
-bool firstModeLedState = false;
+class Led
+{
+public:
+  explicit Led(uint8_t led_pin, uint32_t interval)
+      : led_pin(led_pin), interval(interval) {}
 
-unsigned long secondModePreviousMillis = 0;
-const unsigned long secondModeInterval = 1000;
-bool secondModeLedState = false;
+  void init()
+  {
+    pinMode(led_pin, OUTPUT);
+  };
+
+  void set(LedState state)
+  {
+    this->state = state;
+    digitalWrite(led_pin, state == LedState::On ? HIGH : LOW);
+  };
+
+  LedState getState() const
+  {
+    return state;
+  };
+
+  void toggleLed()
+  {
+
+    uint32_t currentTime = millis();
+
+    if ((currentTime - lastToggleTime) >= interval)
+    {
+      this->lastToggleTime = currentTime;
+      set(state == LedState::Off ? LedState::On : LedState::Off);
+    }
+  };
+
+private:
+  uint8_t led_pin;
+  uint32_t interval;
+  LedState state{LedState::Off};
+  uint32_t lastToggleTime{0};
+};
+
+Led first_led(Config::FIRST_LED_PIN, Config::FIRST_LED_INTERVAL_MS);
+Led second_led(Config::SECOND_LED_PIN, Config::SECOND_LED_INTERVAL_MS);
+Led third_led(Config::THIRD_LED_PIN, Config::THIRD_LED_INTERVAL_MS);
+Led fourth_led(Config::FOURTH_LED_PIN, Config::FOURTH_LED_INTERVAL_MS);
 
 void setup()
 {
-  Serial.begin(115200);
-  delay(1000);
-
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(DEFAULT_BUTTON_PIN, INPUT_PULLUP);
-  pinMode(LED_1_PIN, OUTPUT);
-  pinMode(LED_2_PIN, OUTPUT);
-}
+  first_led.init();
+  second_led.init();
+  third_led.init();
+  fourth_led.init();
+};
 
 void loop()
 {
-  bool buttonState = digitalRead(BUTTON_PIN);
-  bool zeroButtonState = digitalRead(DEFAULT_BUTTON_PIN);
-
-  if (buttonState == LOW)
-  {
-    Serial.println(buttonState);
-  }
-
-  if (zeroButtonState == LOW)
-  {
-    Serial.println(zeroButtonState);
-  }
-  if (buttonState == LOW)
-  {
-    modeIndex = 0;
-  }
-
-  if (zeroButtonState == LOW)
-  {
-    modeIndex = 1;
-  }
-
-  unsigned long currentMillis = millis();
-
-  if (modeIndex == 0)
-  {
-    if (currentMillis - firstModePreviousMillis >= firstModeInterval)
-    {
-      firstModePreviousMillis = currentMillis;
-      firstModeLedState = !firstModeLedState;
-
-      digitalWrite(LED_1_PIN, firstModeLedState ? HIGH : LOW);
-      digitalWrite(LED_2_PIN, firstModeLedState ? HIGH : LOW);
-    }
-  }
-
-  if (modeIndex == 1)
-  {
-    if (currentMillis - secondModePreviousMillis >= secondModeInterval)
-    {
-      secondModePreviousMillis = currentMillis;
-
-      secondModeLedState = !secondModeLedState;
-
-      digitalWrite(LED_1_PIN, secondModeLedState ? HIGH : LOW);
-      digitalWrite(LED_2_PIN, secondModeLedState ? LOW : HIGH);
-    }
-  }
-  delay(50);
+  first_led.toggleLed();
+  second_led.toggleLed();
+  third_led.toggleLed();
+  fourth_led.toggleLed();
 };
